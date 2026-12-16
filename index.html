@@ -116,7 +116,7 @@ tr.sv td{font-weight:700;color:var(--good)}
 <h3>單量變化時，哪邊划算</h3>
 <div class="lg"><span><i style="background:var(--self)"></i>自己出貨每單成本</span><span><i style="background:var(--sky)"></i>交給豐鳥每單成本</span></div>
 <div id="vol"></div>
-<p class="note">自己出貨：工時隨單量增加，員工先做滿、不足由老闆補，老闆也做不完才加請全職員工；倉租與其他固定費用不變。交給豐鳥：依報價單隨單量計價。</p>
+<p class="note">自己出貨：工時隨單量增加，員工先做滿、不足由老闆補，超過老闆可投入的時數才加請員工（標示「需加請」的地方，成本會因多一位全職人員而跳升）；倉租與其他固定費用不變。交給豐鳥：依報價單隨單量計價。</p>
 </section>
 </div>
 
@@ -228,9 +228,10 @@ const F=[
 ['otherHrs','其他出貨雜務：退貨、對帳、叫貨','小時/天',0,0.5],
 ['workDays','每人每月工作天數','天',22,1,'員工與老闆相同'],
 ['workHrs','每人每天工時','小時',8,0.5],
+['ownMax','老闆最多親自出貨','小時/月',44,4,'超過就加請員工；預設每天 2 小時'],
 ['site','倉庫類型','',500,0,'',[['500','廠房（每坪 $500）'],['1000','辦公室（每坪 $1,000）']]],
 ['ping','倉庫使用坪數','坪',30,1],
-['staff','倉庫人員人數','人',1,1,'工時不夠時由老闆補，再不夠才加人'],
+['staff','倉庫人員人數','人',1,1,'工時不夠時由老闆補，超過老闆上限才加人'],
 ['wage','倉庫人員月薪（含勞健保）','元',40000,1000],
 ['wagePlus','人事附加：月薪以外的人事成本','% 月薪',15,1,'年終 1 個月≈8%、勞退 6%（若月薪未含）、特休與招募訓練'],
 ['owner','老闆月薪（老闆兼撞鐘）','元',60000,1000],
@@ -344,8 +345,8 @@ function quote(s,m){const d=derive(s,m),L={},sec={};let tot=0;
  return{d,L,sec,tot}}
 function calc(s,m=1){
  const Q=quote(s,m),d=Q.d,bx=s.boxPct/100;
- const cap=s.workDays*s.workHrs,trips=(m>1?Math.ceil(s.tripsDay*m):s.tripsDay)*s.workDays,tripH=trips*(s.tripMin+s.queueMin)/60,H=(s.inHrs*m+s.otherHrs*m)*s.workDays+d.o*s.minPkg/60+tripH;
- const over=Math.max(H-s.staff*cap,0),extra=Math.ceil(Math.max(over-cap,0)/cap),staff=s.staff+extra,bossH=Math.min(Math.max(H-staff*cap,0),cap);
+ const cap=s.workDays*s.workHrs,trips=s.tripsDay*Math.max(m,1)*s.workDays,tripH=trips*(s.tripMin+s.queueMin)/60,H=(s.inHrs*m+s.otherHrs*m)*s.workDays+d.o*s.minPkg/60+tripH;
+ const om=Math.min(s.ownMax,cap),over=Math.max(H-s.staff*cap,0),extra=over>om?Math.ceil((over-om)/cap):0,staff=s.staff+extra,bossH=Math.min(Math.max(H-staff*cap,0),om);
  const self={rent:s.ping*s.site,staff:staff*s.wage*(1+s.wagePlus/100),boss:bossH*s.owner/cap,pack:d.pk*(bx*s.cBox+(1-bx)*s.cBag+s.cAux)+d.rb*s.cBox,equip:s.equip,other:s.other,trans:trips*(s.tripKm*s.costKm+s.parking),penalty:s.penalty*m,peak:s.peakCost*m,err:s.errCost*m};
  const out={quote:Q.tot,staff:s.keepStaff*s.wage*(1+s.wagePlus/100),boss:s.keepHrs*s.owner/cap};
  const sT=Object.values(self).reduce((a,b)=>a+b,0),oT=Object.values(out).reduce((a,b)=>a+b,0);
@@ -393,10 +394,10 @@ function draw(){
  $('cmp').tBodies[0].innerHTML=rows.map(x=>`<tr><td>${x[0]}</td><td>$${fm(x[1])}</td><td>$${fm(x[2])}</td><td>${x[1]-x[2]>=0?'':'−'}$${fm(Math.abs(x[1]-x[2]))}</td></tr>`).join('')
  +`<tr class="tot"><td>每月合計</td>${cell(r.sT,o,pcs)}${cell(r.oT,o,pcs)}<td></td></tr><tr class="sv"><td>每月省下</td><td colspan="3">$${fm(r.save)}（每單 $${fm(r.save/o,1)}・每件 $${fm(r.save/pcs,1)}）</td></tr>`;
  const freed=S.ping;
- const pkH=r.d.o*S.minPkg/60,inH=(S.inHrs+S.otherHrs)*S.workDays+r.tripH,peakNeed=Math.max(Math.ceil(r.H*S.peak/r.cap)-S.staff-1,0);
- $('ops').innerHTML=[['每月出貨總工時',`${fm(r.H)} 小時`,`包裹 ${fm(pkH)} 小時＋進貨理貨、交寄與雜務 ${fm(inH)} 小時，約 ${fm(r.H/r.cap,2)} 人力`],['老闆親自出貨',`${fm(r.bossH)} 小時`,r.extra?`老闆做不完，需加請 ${r.extra} 位員工；員工先做滿，不足由老闆補`:`員工 ${fm(S.staff)} 人先做滿，不足由老闆補`],['每張包裹的人力成本',`$${fm((r.self.staff+r.self.boss)/(r.d.o||1),1)}`,`每件 $${fm((r.self.staff+r.self.boss)/((r.d.o||1)*S.ppo),1)}`],['空出空間',`${fm(freed)} 坪`,`原本每月租金 $${fm(r.self.rent)}`],['旺季要加的人',`${fm(peakNeed)} 人`,`旺季 ${fm(S.peak)} 倍單量、老闆全職投入下；交給豐鳥按單計費`],['固定成本變變動成本',`${fm(r.sT?(r.self.rent+r.self.staff+r.self.boss+r.self.other+r.self.equip)/r.sT*100:0)}%`,'自己出貨成本中，單量掉了也省不了的比例']].map(k=>`<div><span>${k[0]}</span><strong>${k[1]}</strong><small>${k[2]}</small></div>`).join('');
+ const pkH=r.d.o*S.minPkg/60,inH=(S.inHrs+S.otherHrs)*S.workDays+r.tripH,peakNeed=Math.max(Math.ceil((r.H*S.peak-Math.min(S.ownMax,r.cap))/r.cap)-S.staff,0);
+ $('ops').innerHTML=[['每月出貨總工時',`${fm(r.H)} 小時`,`包裹 ${fm(pkH)} 小時＋進貨理貨、交寄與雜務 ${fm(inH)} 小時，約 ${fm(r.H/r.cap,2)} 人力`],['老闆親自出貨',`${fm(r.bossH)} 小時`,r.extra?`老闆做不完，需加請 ${r.extra} 位員工；員工先做滿，不足由老闆補`:`員工 ${fm(S.staff)} 人先做滿，不足由老闆補`],['每張包裹的人力成本',`$${fm((r.self.staff+r.self.boss)/(r.d.o||1),1)}`,`每件 $${fm((r.self.staff+r.self.boss)/((r.d.o||1)*S.ppo),1)}`],['空出空間',`${fm(freed)} 坪`,`原本每月租金 $${fm(r.self.rent)}`],['旺季要加的人',`${fm(peakNeed)} 人`,`旺季 ${fm(S.peak)} 倍單量下；交給豐鳥按單計費`],['固定成本變變動成本',`${fm(r.sT?(r.self.rent+r.self.staff+r.self.boss+r.self.other+r.self.equip)/r.sT*100:0)}%`,'自己出貨成本中，單量掉了也省不了的比例']].map(k=>`<div><span>${k[0]}</span><strong>${k[1]}</strong><small>${k[2]}</small></div>`).join('');
  const ms=[0.25,0.5,1,1.5,2,3].map(m=>[m,calc(S,m)]),mx=Math.max(...ms.flatMap(([m,c])=>[c.sT/c.d.o,c.oT/c.d.o]),1);
- $('vol').innerHTML=ms.map(([m,c])=>{const a=c.sT/c.d.o,b=c.oT/c.d.o;return`<div class="vb${m===1?' cur':''}"><span style="grid-row:span 2">${fm(c.d.o)} 單</span><div class="t"><i style="width:${a/mx*100}%;background:var(--self)"></i></div><span>$${fm(a,1)}／單</span><div class="t"><i style="width:${b/mx*100}%;background:var(--sky)"></i></div><span style="color:${b<a?'var(--good)':'var(--bad)'}">$${fm(b,1)}／單</span></div>`}).join('');
+ $('vol').innerHTML=ms.map(([m,c])=>{const a=c.sT/c.d.o,b=c.oT/c.d.o;return`<div class="vb${m===1?' cur':''}"><span style="grid-row:span 2">${fm(c.d.o)} 單</span><div class="t"><i style="width:${a/mx*100}%;background:var(--self)"></i></div><span>$${fm(a,1)}／單${c.extra?`<small style="display:block;color:var(--acc);font-size:12px">需加請 ${c.extra} 人</small>`:''}</span><div class="t"><i style="width:${b/mx*100}%;background:var(--sky)"></i></div><span style="color:${b<a?'var(--good)':'var(--bad)'}">$${fm(b,1)}／單</span></div>`}).join('');
  const fixedPct=r.sT?(r.self.rent+r.self.staff+r.self.boss+r.self.other+r.self.equip)/r.sT*100:0;
  $('down').innerHTML=[
   ['固定成本變成變動成本',`自己出貨有 ${fm(fixedPct)}% 是房租、薪水、老闆時間這類固定成本，單量掉了也得照付。交給豐鳥按單、按件計費，淡季少出就少付。`],
@@ -406,7 +407,7 @@ function draw(){
   ['錯發與破損損失降低',`自估每月錯發、破損損失 $${fm(S.errCost)}；專業倉以條碼揀貨與標準作業降低錯誤。`]].map(x=>`<li><b>${x[0]}</b><span>${x[1]}</span></li>`).join('');
  $('up').innerHTML=[
   ['老闆從撞鐘回到經營',`每月多出約 ${fm(Math.max(r.bossH-S.keepHrs,0))} 小時，可以用來談通路、開發商品、做行銷，這是最大的效益。`],
-  ['旺季不用臨時找人',`旺季單量 ${fm(S.peak)} 倍時，自己出貨要再找 ${fm(Math.max(Math.ceil(r.H*S.peak/r.cap)-S.staff-1,0))} 人或加班；豐鳥有既有人力調度，您只按單付費。`],
+  ['旺季不用臨時找人',`旺季單量 ${fm(S.peak)} 倍時，自己出貨要再找 ${fm(Math.max(Math.ceil((r.H*S.peak-Math.min(S.ownMax,r.cap))/r.cap)-S.staff,0))} 人或加班；豐鳥有既有人力調度，您只按單付費。`],
   ['空間釋放',`${fm(S.ping)} 坪倉庫可退租或改成辦公、攝影、門市空間。`],
   ['出貨時效穩定','截單、交寄由專人負責，蝦皮出貨時效與評分更穩定，避免延遲出貨被扣分。'],
   ['擴大規模不用先投資','單量成長時，不用先租更大的倉、買貨架、招人，可以直接放量。']].map(x=>`<li><b>${x[0]}</b><span>${x[1]}</span></li>`).join('');
