@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3PL 代發倉報價試算</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700&family=Inter:wght@400;600&family=Noto+Sans+TC:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1726);--ink:light-dark(#10223a,#e8f1f8);--sky:light-dark(#4fb3e8,#1d5f86);--soft:light-dark(#eef7fd,#112237);--line:light-dark(#cfe3f1,#24405c);--acc:#ff7a1a;--mut:light-dark(#4a5f78,#9fb4c8);--good:light-dark(#0f8a4f,#43c486);--bad:light-dark(#d63a2b,#ff6b5c);--self:light-dark(#9aa9b8,#5d6f82)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,"Noto Sans TC",sans-serif;line-height:1.1;margin:0}
+.w{max-width:1240px;margin:0 auto;padding:0 20px}
+pre,.scroll{overflow-x:auto}
+input:focus,select:focus,button:focus{outline:3px solid var(--acc);outline-offset:1px}
+.note{font-size:13px;color:var(--mut)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--sky);color:#0b1726;padding:28px 0 26px}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .top{color:#e8f1f8}}
+:root[data-theme=dark] .top{color:#e8f1f8}
+.top h1{font-size:clamp(30px,5vw,46px)}
+.goal{margin:12px 0 0;max-width:840px;font-size:17px}
+.goal b{background:var(--acc);color:#fff;padding:1px 8px;border-radius:4px;margin-right:6px;font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:12px;margin-top:22px}
+.kpi{background:var(--bg);color:var(--ink);border-radius:10px;padding:14px 16px}
+.kpi span{display:block;font-size:13px;color:var(--mut)}
+.kpi strong{font:700 clamp(26px,3.4vw,34px)/1.1 Outfit,sans-serif}
+.kpi small{display:block;font-size:13px;color:var(--mut)}
+.verdict{margin-top:14px;background:var(--bg);color:var(--ink);border-radius:10px;padding:14px 16px;border-left:6px solid var(--acc)}
+</style>
+<header class="top"><div class="w">
+<h1>自己出貨 vs 交給豐鳥倉儲</h1>
+<p class="goal"><b>目標</b>幫您算清楚：現在自己出貨每單花多少，交給豐鳥倉儲每單花多少，每月可以省多少錢、老闆可以省多少時間。</p>
+<div class="kpis" id="kpis"></div>
+<div class="verdict" id="verdict"></div>
+</div></header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:28px;padding:28px 20px 8px}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.grp{border:1px solid var(--line);border-radius:10px;padding:14px 16px 6px;margin-bottom:16px}
+.grp h3{font-size:19px;margin-bottom:4px}
+.grp p.h{font-size:13px;color:var(--mut);margin:0 0 8px}
+.f{display:grid;grid-template-columns:minmax(0,1fr) 128px;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.f label{font-size:15px}
+.f label small{display:block;font-size:13px;color:var(--mut)}
+input,select{width:100%;font:16px Inter,sans-serif;padding:8px;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--soft);color:var(--ink);text-align:right}
+select{text-align:left}
+input.man{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.bar button,.btn{font:600 15px Inter,"Noto Sans TC",sans-serif;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--soft);color:var(--ink);cursor:pointer}
+.warn{color:var(--bad);font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;vertical-align:middle}
+th:first-child,td:first-child{text-align:left}
+thead th{font-size:13px;color:var(--mut);font-weight:600}
+tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
+tr.sv td{font-weight:700;color:var(--good)}
+.res h3{font-size:21px;margin:22px 0 8px}
+.ops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:10px}
+.ops div{background:var(--soft);border-radius:8px;padding:10px 12px}
+.ops span{display:block;font-size:13px;color:var(--mut)}
+.ops strong{font:700 24px Outfit,sans-serif}
+.ops small{display:block;font-size:13px;color:var(--mut)}
+.vb{display:grid;grid-template-columns:84px minmax(0,1fr) 92px;gap:4px 8px;align-items:center;font-size:14px;padding:5px 0;border-bottom:1px solid var(--line)}
+.vb .t{height:14px;background:var(--soft);border-radius:3px;position:relative;overflow:hidden}
+.vb .t i{position:absolute;top:0;bottom:0;left:0;border-radius:3px}
+.vb.cur{font-weight:700}
+.lg{display:flex;gap:16px;font-size:13px;color:var(--mut);margin-bottom:6px}
+.lg i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+</style>
+<style>
+.quick{padding:28px 0 4px}
+.quick h2{font-size:clamp(26px,3.4vw,34px)}
+.qg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:24px;margin-top:14px}
+@media(max-width:900px){.qg{grid-template-columns:minmax(0,1fr)}}
+.qin{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;align-content:start}
+.qin label{font-size:14px;color:var(--mut);display:block}
+.qf{border:1px solid var(--line);border-radius:10px;padding:6px 14px}
+.qf div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:9px 0;border-bottom:1px solid var(--line)}
+.qf div:last-child{border:0}
+.qf small{grid-column:1/-1;font-size:13px;color:var(--mut)}
+.qf b{font:700 18px Outfit,sans-serif}
+.qf .qt2 b{font-size:26px;color:var(--acc)}
+.tj{background:var(--soft);border-radius:8px;padding:10px 12px;margin:8px 0 10px;font-size:14px}
+.tj b{font:700 18px Outfit,sans-serif}
+</style>
+<section class="quick"><div class="w">
+<h2>快速概算：5 個數字估出每月費用</h2>
+<p class="note" style="font-size:15px;margin:6px 0 0">填 5 個數字就能估出每月費用。與下方詳細試算共用同一組數字；不含進貨、退貨與附加服務。</p>
+<div class="qg">
+<div class="qin" id="qin"></div>
+<div class="qf" id="qf"></div>
+</div>
+</div></section>
+
+<div class="w main">
+<section>
+<h2 style="font-size:28px;margin-bottom:12px">輸入您的出貨狀況</h2>
+<div class="bar" id="presets"></div>
+<div id="form"></div>
+</section>
+<section class="res">
+<h2 style="font-size:28px">每月成本比較</h2>
+<div class="scroll"><table id="cmp"><thead><tr><th>項目</th><th>自己出貨</th><th>交給豐鳥</th><th>差額</th></tr></thead><tbody></tbody></table></div>
+<p class="note">運費（超商、宅配）不論自己出或委外都要付，兩邊都不列入。</p>
+<h3>增效：省下的不只是錢</h3>
+<div class="ops" id="ops"></div>
+<h3>單量變化時，哪邊划算</h3>
+<div class="lg"><span><i style="background:var(--self)"></i>自己出貨每單成本</span><span><i style="background:var(--sky)"></i>交給豐鳥每單成本</span></div>
+<div id="vol"></div>
+<p class="note">自己出貨：工時隨單量增加，員工先做滿、不足由老闆補，老闆也做不完才加請全職員工；倉租與其他固定費用不變。交給豐鳥：依報價單隨單量計價。</p>
+</section>
+</div>
+
+<style>
+.plan{background:var(--ink);color:var(--bg);padding:32px 0}
+.plan h2{font-size:clamp(26px,3.4vw,34px)}
+.plan .pn{display:inline-block;background:var(--acc);color:#fff;font-weight:700;padding:4px 12px;border-radius:6px;margin:10px 0 4px}
+.plan .pg{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px;margin-top:14px}
+@media(max-width:900px){.plan .pg{grid-template-columns:minmax(0,1fr)}}
+.plan ol{margin:0;padding-left:22px}
+.plan li{margin:10px 0}
+.plan li span{display:block;font-size:14px;opacity:.8}
+.plan li em{font-style:normal;color:var(--acc);font-weight:700}
+.plan .sum{background:var(--bg);color:var(--ink);border-radius:10px;padding:16px 18px}
+.plan .sum div{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.plan .sum b{font:700 20px Outfit,sans-serif}
+.plan .btn{margin-top:12px;background:var(--acc);color:#fff;border:0}
+</style>
+<section class="plan"><div class="w">
+<h2>量身訂做：您的建議方案</h2>
+<p style="margin:6px 0 0;opacity:.85">依您輸入的出貨狀況自動產生，數字會跟著更新。</p>
+<div class="pn" id="pName"></div>
+<div class="pg">
+<div><ol id="pList"></ol></div>
+<div class="sum" id="pSum"></div>
+</div>
+</div></section>
+
+<style>
+.quote{padding:20px 0 32px}
+.quote h2{font-size:clamp(26px,3.4vw,34px)}
+.qt{min-width:680px}
+.qt td:nth-child(2){text-align:left;color:var(--mut);font-size:13px}
+.qt input{width:100px;min-height:40px;padding:6px}
+.qt td.sec{background:var(--sky);color:#0b1726;font:700 17px Outfit,"Noto Sans TC",sans-serif;padding:9px 10px}
+:root[data-theme=dark] .qt td.sec{color:#e8f1f8}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .qt td.sec{color:#e8f1f8}}
+.qt tr.zero td{color:var(--mut)}
+.qt small{display:block;font-size:12px;color:var(--mut)}
+</style>
+<section class="quote"><div class="w">
+<h2>交給豐鳥：報價明細</h2>
+<p class="note" style="font-size:15px;margin:6px 0 12px">單價預設照報價單；月數量依您的出貨狀況自動推算。直接修改數量或單價會以橘框標示。標示「代墊」的運費與代收不計入比較。</p>
+<div class="bar"><button class="btn" id="clrQ">清除手動數量</button><button class="btn" id="clrP">單價還原報價單</button><button class="btn" id="copy">複製有數量的報價明細</button><span class="note" id="copied" style="align-self:center"></span></div>
+<div class="scroll"><table class="qt"><thead><tr><th>項目</th><th>單位</th><th>單價</th><th>月數量</th><th>小計</th></tr></thead><tbody id="qt"></tbody></table></div>
+</div></section>
+
+<style>
+.band{background:var(--soft);padding:32px 0}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:24px;margin-top:16px}
+.card{background:var(--bg);border-radius:10px;padding:16px 18px}
+.card h3{font-size:19px;margin-bottom:8px}
+.card ol{margin:0;padding-left:20px}
+.card li{margin:8px 0}
+.card li span{display:block;font-size:14px;color:var(--mut)}
+.ask td{text-align:left}
+</style>
+<section class="band"><div class="w">
+<h2 style="font-size:clamp(26px,3.4vw,34px)">為什麼交給豐鳥倉儲</h2>
+<p class="note" style="font-size:15px;margin-top:6px">數字會跟著上方試算自動更新。</p>
+<div class="cols">
+<div class="card"><h3>降本</h3><ol id="down"></ol></div>
+<div class="card"><h3>增效</h3><ol id="up"></ol></div>
+</div>
+</div></section>
+
+<style>
+.faq{padding:32px 0 8px}
+.faq h2{font-size:clamp(26px,3.4vw,34px);margin-bottom:6px}
+.faq h3{font-size:20px;margin:22px 0 6px;color:var(--ink)}
+.faq details{border-bottom:1px solid var(--line)}
+.faq summary{cursor:pointer;padding:12px 4px;font-weight:600;min-height:44px;list-style:none;display:flex;justify-content:space-between;gap:12px}
+.faq summary::after{content:"＋";color:var(--acc);font-weight:700}
+.faq details[open] summary::after{content:"－"}
+.faq summary::-webkit-details-marker{display:none}
+.faq details p{margin:0 4px 14px;max-width:760px}
+.faq .tbd{background:var(--acc);color:#fff;font-size:12px;font-weight:600;padding:1px 6px;border-radius:4px;margin-right:6px}
+.faq .fg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(460px,100%),1fr));gap:0 32px}
+</style>
+<section class="faq"><div class="w">
+<h2>常見問題 Q&amp;A</h2>
+<p class="note" style="font-size:15px;margin-top:0">價格依豐鳥倉儲現行報價單，實際以正式報價為準。</p>
+<div class="fg"><div><h3>費用與比較</h3><details><summary>為什麼交給你們，會比我自己出貨便宜？</summary><p>自己出貨的房租、薪水、老闆時間，不管單多單少都要付。交給豐鳥是按單、按件、按儲位計費，淡季出得少就付得少，也不用為了旺季先養人。上方試算可以用您的實際數字當場算給您看。</p></details><details><summary>一張訂單總共要付多少？</summary><p>有包裝訂單：訂單處理 $18（含首件）＋第 2 件起每件 $2＋包材（破壞袋 $3–5、紙箱 $5–13）＋交寄 $5。例如 1 件商品用 5 號箱：$18＋$7＋$5＝$30。<br>蝦皮環保無包裝：每件標籤 $1＋揀貨 $2＋pcs 揀貨 $2，集貨箱每箱 $27（A 號箱 $13、貼標 $3、交寄 $11）由同一箱內的訂單分攤。以一箱 20 單、每單 1.5 件估算，含上收約每件 $6。</p></details><details><summary>我單量很少，適合嗎？</summary><p>適合，但省的主要是老闆的時間，不是每單價格。單量少時倉租攤到每單會比較重，建議只把周轉快的商品放進來；月單量滿 500 單後，棧板倉租從每天 $30 降到 $25。</p></details><details><summary>可以依我的狀況量身訂做嗎？</summary><p>可以。我們會依您的單量、SKU 數、庫存量、出貨方式與旺季需求，搭配合約、儲位與包材，給您專屬方案；本頁「量身訂做」區塊就是依您的數字即時算出來的。</p></details><details><summary>簽長約有什麼優惠？</summary><p>棧板倉租每天 $20、B2C 訂單處理費每單 $15。</p></details><details><summary>運費怎麼算？</summary><p>走蝦皮等平台物流的訂單，運費由平台處理。需要我們代墊的：四大超商 $65／件；宅配黑貓 60cm $100 起、音速 60cm $80 起；東部與學校、港區等困難配送區每箱加 $20，離島另報。運費是轉嫁，不是我們的服務費。</p></details></div><div><h3>倉租與庫存</h3><details><summary>倉租怎麼算？</summary><p>以天計價、按最小單位算。揀貨區每個 SKU 至少 1 格：30×30×45 每天 $2、30×60×45 每天 $4、45×60×85 每天 $6。存貨區按棧板：每板每天 $30（標準板 110×110×160cm，單板至多 4 個 SKU、限單一品項）。</p></details><details><summary>庫存很多或有滯銷品怎麼辦？</summary><p>建議滯銷品不進倉或只放少量，熱銷品改成少量多次補貨。存貨區每少 1 板，每月約省 $750，整體每單成本會明顯下降。</p></details><details><summary>可以用我自己的包材嗎？</summary><p>可以。自備紙箱包裝手續費每單 $5、自備破壞袋每單 $2；寄放的包材依體積計價，紙箱按棧板、零散包材按層。</p></details><details><summary>我可以來倉庫看貨或盤點嗎？</summary><p>可以。到場自盤每小時 $300（含場地與人員陪同）；委託我們代客盤點每件 $1。</p></details></div><div><h3>進貨與出貨</h3><details><summary>進貨怎麼收費？</summary><p>整箱入庫、整箱出（箱進箱出）每箱 $10；拆箱點數上架（箱進件出）每件 $1；整板進出每板 $100。同一箱必須同品項、同效期，混箱會拒收。超過 20 公斤每多 5 公斤加 $10，三邊總和超過 150cm 每多 30cm 加 $10。</p></details><details><summary>我是整櫃進貨，可以處理嗎？</summary><p>可以。堆高機拆櫃 20 呎 $3,500、40 呎 $5,500（HQ 高櫃另報）；未打板的散裝貨櫃依人力工時專案報價。</p></details><details><summary>蝦皮環保無包裝出貨是什麼？</summary><p>商品不另外包裝，貼標後放進集貨箱整箱交給蝦皮。省包材、作業快，每單費用比有包裝低，適合蝦皮訂單比例高的賣家。</p></details><details><summary>除了網購，可以出貨給通路或門市嗎？</summary><p>可以。B2B 整箱出貨每箱 $10、整板出貨每板 $100。</p></details><details><summary>旺季爆量會不會延遲？</summary><p>我們用既有人力調度，您不用臨時找人。超過每日截單時間、需要當天出的急件，每單加收 $50；假日出貨或專案加班另外報價。</p></details></div><div><h3>異常與退貨</h3><details><summary>訂單臨時要取消或修改怎麼辦？</summary><p>還沒進入揀貨前可以免費處理。已經在揀貨或包裝時才取消或修改，酌收訂單異常處理費每單 $50；已包好要拆開重新整理，包裹重整費每單 $50。</p></details><details><summary>退貨怎麼處理？</summary><p>我們做外觀品檢、重新上架或丟棄處理，費用為每件 $1 加每個 SKU $9。</p></details><details><summary>需要貼標、加工或特殊包裝？</summary><p>貼條碼標、商品標每張 $2；加強緩衝如氣泡布每件 $2、紙箱填充每件 $4；保鮮膜加固每單 $50；其他加工或重新包裝，派工每小時 $350。</p></details></div><div><h3>合作之後</h3><details><summary>我原本的倉庫人員怎麼辦？</summary><p>可以轉去做客服、行銷、商品開發或社群經營，這些工作比包貨更能幫業績成長。</p></details><details><summary>老闆還需要花時間在出貨上嗎？</summary><p>大約每月幾個小時，用來對單、補貨聯繫，其餘時間可以回到經營本身。</p></details></div></div>
+</div></section>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const fm=(n,d=0)=>(isFinite(n)?n:0).toLocaleString('zh-TW',{minimumFractionDigits:d,maximumFractionDigits:d});
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const F=[
+{g:'出貨狀況',h:'範例：月出 3,000 單，80% 無包裝、20% 有包裝',x:[
+['orders','月訂單數','單',3000,100],
+['ppo','平均每單件數','件',1.5,0.1],
+['rawPct','蝦皮環保無包裝比例','%',80,5],
+['skuS','揀貨區 SKU 數：小格 30×30×45（$2／天）','SKU',60,1,'每個 SKU 至少 1 格，預設都用最小格'],
+['skuM','揀貨區 SKU 數：中格 30×60×45（$4／天）','SKU',0,1,'放不進小格的 SKU'],
+['skuL','揀貨區 SKU 數：大格 45×60×85（$6／天）','SKU',0,1],
+['palN','存貨區棧板數','板',15,1,'整板備貨的總板數；不足 1 板以 1 板計'],
+['inBoxes','月進貨：整箱入庫（箱進箱出）','箱',150,10,'每箱 $10'],
+['inPcsN','月進貨：散件入庫（箱進件出）','pcs',0,10,'每件 $1；拆箱點數上架'],
+['retRate','退貨率','%',3,0.5],
+['peak','旺季單量倍數','倍',2,0.5,'雙 11、年節高峰']]},
+{g:'目前自己出貨的成本',h:'填您目前的實際狀況，不確定可先用預設值',x:[
+['inHrs','每天花在進貨＋理貨上架','小時/天',2,0.5],
+['minPkg','每件包裹 揀貨＋包貨','分鐘',3,0.5,'不含跑超商，交寄另計'],
+['otherHrs','其他出貨雜務：退貨、對帳、叫貨','小時/天',0,0.5],
+['workDays','每人每月工作天數','天',22,1,'員工與老闆相同'],
+['workHrs','每人每天工時','小時',8,0.5],
+['site','倉庫類型','',500,0,'',[['500','廠房（每坪 $500）'],['1000','辦公室（每坪 $1,000）']]],
+['ping','倉庫使用坪數','坪',30,1],
+['staff','倉庫人員人數','人',1,1,'工時不夠時由老闆補，再不夠才加人'],
+['wage','倉庫人員月薪（含勞健保）','元',40000,1000],
+['wagePlus','人事附加：月薪以外的人事成本','% 月薪',15,1,'年終 1 個月≈8%、勞退 6%（若月薪未含）、特休與招募訓練'],
+['owner','老闆月薪（老闆兼撞鐘）','元',60000,1000],
+['cBag','破壞袋單價','元',4,0.5,'3–5 元'],
+['cBox','紙箱單價','元',7.5,0.5,'5–10 元'],
+['boxPct','有包裝訂單用紙箱的比例','%',50,5,'其餘用破壞袋'],
+['cAux','膠帶／面單／填充','元/單',1.5,0.5],
+['rawBox','無包裝集貨箱（每箱可裝單數）','單',20,1],
+['equip','設備攤提：貨架、打包台、秤、印表機','元/月',2000,500,'總投入 ÷ 36 個月'],
+['other','水電、出貨系統、印表機耗材','元/月',3000,500],
+['penalty','平台延遲出貨罰款與評分損失','元/月',0,500],
+['peakCost','旺季加班與臨時工（月平均）','元/月',5000,500],
+['errCost','錯發、漏發、破損損失','元/月',2000,500]]},
+{g:'交寄成本：自己跑超商',h:'人工時數併入總工時；車輛與停車另計',x:[
+['tripsDay','每天跑幾趟','趟',1,1],
+['tripMin','來回車程','分鐘',20,5],
+['queueMin','每趟在店內排隊交寄','分鐘',25,5],
+['tripKm','每趟來回公里數','公里',8,1],
+['costKm','每公里車輛成本','元',5.5,0.5,'汽車：油錢約 $2.7＋保養折舊約 $3；機車約 $1.5'],
+['parking','每趟停車費','元',20,10]]},
+{g:'交給豐鳥後仍需負擔',h:'通常保留一點聯繫與客服時間',x:[
+['keepStaff','仍需保留的倉庫人員','人',0,0.5],
+['keepHrs','老闆仍需花的時間','小時/月',8,1,'對單、聯繫倉庫']]},
+{g:'報價設定',h:'影響報價明細的計算方式',x:[
+['contract','合約','',0,0,'長約：棧板 $20／天、訂單 $15',[['0','一般'],['1','長約']]],
+['rawMode','無包裝計價解讀','',0,0,'第七節三項的計算方式',[['0','標籤、基礎揀貨、pcs 揀貨都按件'],['1','標籤按單、首件 $2、第 2 件起 $2']]],
+['mBagS','包材分布：小破壞袋','%',30,5],
+['mBagL','包材分布：大破壞袋','%',10,5],
+['mBoxSm','包材分布：6／7／8／10 號箱','%',25,5],
+['mBox5','包材分布：5 號箱','%',20,5],
+['mBoxB','包材分布：B 號箱','%',5,5],
+['mBox0','包材分布：0 號箱','%',5,5],
+['mBoxA','包材分布：A 號箱','%',5,5],
+['handPct','由我方交寄超商／蝦皮店到店','%',100,5]]}];
+const D={};F.forEach(g=>g.x.forEach(r=>D[r[0]]=r[3]));
+D.inPal=0;D.cvsPct=0;D.homePct=0;
+
+const PS='一、倉租與儲位費用',IN='二、進貨與驗收入庫費用',OUT='三、出貨與訂單處理費用',RV='四、逆物流（退貨）與加工作業費用',PK='五、包裝耗材與終端物流交寄費用',AD='六、附加服務',RW='七、蝦皮環保無包裝出貨';
+const Z=()=>0;
+// [分類, id, 名稱, 單位, 單價, 備註, 自動數量, 代墊]
+const I=[
+[PS,'pal','棧板倉租','板／天',d=>d.contract?20:d.o>=500?25:30,'存貨區；110×110×160cm；單板至多 4 SKU（限單一品項）；月單量 ≥500 $25；長約 $20',d=>d.pallets*30],
+[PS,'cS','儲存格倉租 30×30×45','格／天',2,'每 SKU 1 格',d=>d.skuS*30],
+[PS,'cM','儲存格倉租 30×60×45','格／天',4,'$2 儲位的 2 倍材積',d=>d.skuM*30],
+[PS,'cL','儲存格倉租 45×60×85','格／天',6,'$2 儲位的 5.67 倍材積',d=>d.skuL*30],
+[PS,'own','客戶自備包材保管','依體積',0,'紙箱按棧板、零散包材按層',Z],
+[IN,'inPcs','散件／驗收入庫','pcs',1,'同箱同品項、同效期',d=>d.inP],
+[IN,'inBox','標準箱入庫','箱',10,'',d=>d.inB],
+[IN,'over','超材／超重附加費','箱',10,'>20kg 每 5kg、三邊 >150cm 每 30cm',Z],
+[IN,'inPal','整板入庫','板',100,'',Z],
+[IN,'flip','翻板／移板作業費','板',300,'',Z],
+[IN,'c20','機械拆櫃 20 呎','櫃',3500,'',Z],
+[IN,'c40','機械拆櫃 40 呎','櫃',5500,'HQ 另報',Z],
+[OUT,'b2c','B2C 訂單處理費','單',d=>d.contract?15:18,'含基礎包裝與首件揀貨；長約 $15',d=>d.pk],
+[OUT,'pick','B2C 揀貨費','pcs',2,'第 2 件起',d=>d.pk*Math.max(d.ppo-1,0)],
+[OUT,'bBox','B2B 箱出作業','箱',10,'',Z],
+[OUT,'bPal','B2B 板出作業','板',100,'',Z],
+[OUT,'rush','急件／緊急出貨費','單',50,'',Z],
+[RV,'rPcs','退貨品檢與重新上架','pcs',1,'',d=>d.ret*d.ppo],
+[RV,'rSku','退貨品檢與重新上架','sku',9,'以每張退貨單 1 SKU 估算',d=>d.ret],
+[RV,'lbl','貼標作業','張',2,'',Z],
+[PK,'bagS','破壞袋 32×45、38×52','個',3,'',d=>d.pk*d.mBagS/100],
+[PK,'bagL','破壞袋 45×60、50×70','個',5,'',d=>d.pk*d.mBagL/100],
+[PK,'boxA','A 號紙箱 45×30×30','個',13,'',d=>d.pk*d.mBoxA/100],
+[PK,'boxB','B 號紙箱 35×25×20','個',12,'',d=>d.pk*d.mBoxB/100],
+[PK,'box0','0 號紙箱 40×30×20','個',12,'',d=>d.pk*d.mBox0/100],
+[PK,'box5','5 號紙箱 30×25×15','個',7,'',d=>d.pk*d.mBox5/100],
+[PK,'boxSm','6／7／8／10 號紙箱','個',5,'',d=>d.pk*d.mBoxSm/100],
+[PK,'air','加強緩衝材（氣柱）','單位',3.5,'30cm 為 1 單位',Z],
+[PK,'gourd','加強緩衝材（葫蘆膜）','單位',2,'',Z],
+[PK,'cube','加強緩衝材（方塊）','單位',2,'',Z],
+[PK,'bub','加強緩衝材（氣泡布）','件',2,'',Z],
+[PK,'cush','加強緩衝材（紙箱填充）','件',4,'',Z],
+[PK,'ownB','自備包材包裝手續費（紙箱）','單',5,'',Z],
+[PK,'ownG','自備包材包裝手續費（破壞袋）','單',2,'',Z],
+[PK,'hand','超商／蝦皮交寄處理費','件',5,'有包裝訂單；含 C2C 交貨便、店到店',d=>d.pk*d.handPct/100],
+[PK,'cvs','四大超商終端運費','件',65,'代墊',Z,1],
+[PK,'home','宅配（黑貓 60cm）','箱',100,'代墊；90cm $100、120cm $120、150cm $150',Z,1],
+[PK,'remote','偏遠與困難配送區','箱',20,'代墊',Z,1],
+[AD,'self','客戶到倉自取／面交','件',20,'',Z],
+[AD,'codH','宅配代收','筆',30,'$1–2,000 級距',Z,1],
+[AD,'codC','超商代收','筆',50,'$1–5,000 級距',Z,1],
+[AD,'err','訂單異常處理費','單',50,'',Z],
+[AD,'re','包裹重整費','訂單',50,'',Z],
+[AD,'wrap','保鮮膜處理費','訂單',50,'',Z],
+[AD,'cntS','盤點：客戶到場自盤','小時',300,'',Z],
+[AD,'cnt','盤點：代客盤點','pcs',1,'',Z],
+[AD,'waste','廢棄物清運','專案',0,'專案報價',Z],
+[AD,'palS','棧板提供費','板',500,'',Z],
+[AD,'job','派工加工費','小時',350,'',Z],
+[RW,'wLbl','標籤貼標費','SKU',1,'',d=>d.rawMode?d.raw:d.raw*d.ppo],
+[RW,'wPick','基礎揀貨費','pcs',2,'',d=>d.rawMode?d.raw:d.raw*d.ppo],
+[RW,'wPcs','pcs 揀貨費','pcs',2,'',d=>d.rawMode?d.raw*Math.max(d.ppo-1,0):d.raw*d.ppo],
+[RW,'wBag','換袋耗材','pcs',0,'另計',Z],
+[RW,'wBox','A 號紙箱包材費','箱',13,'集貨箱，由箱內訂單分攤',d=>d.rb],
+[RW,'wBL','紙箱貼標費','張',3,'',d=>d.rb],
+[RW,'wHand','交寄處理費','箱',11,'',d=>d.rb]];
+const SECS=[PS,IN,OUT,RV,PK,AD,RW];
+const DP={};I.forEach(r=>DP[r[1]]=r[4]);
+
+const P=[['範例：3,000 單 80% 無包裝',{orders:3000,rawPct:80,ppo:1.5,inBoxes:150,inPcsN:0,skuS:60,skuM:0,skuL:0,palN:15,staff:1,ping:30}],['全部有包裝',{rawPct:0}],['小賣家 500 單',{orders:500,ppo:1.3,inBoxes:30,inPcsN:0,skuS:20,skuM:0,skuL:0,palN:3,staff:0,ping:15}],['大量 10,000 單',{orders:10000,ppo:1.8,inBoxes:450,inPcsN:0,skuS:150,skuM:20,skuL:5,palN:80,staff:5,ping:80}]];
+const KEY='3plcalc-client';
+let S={...D},OP={},OQ={};
+try{const v=JSON.parse(localStorage.getItem(KEY)||'{}');Object.assign(S,v.s||{});OP=v.p||{};OQ=v.q||{}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({s:S,p:OP,q:OQ}))}catch(e){}};
+
+function derive(s,m){const o=s.orders*m,raw=o*s.rawPct/100;return{...s,pallets:Math.ceil(s.palN),o,raw,pk:o-raw,inB:s.inBoxes*m,inP:s.inPcsN*m,ret:o*s.retRate/100,rb:Math.ceil(raw/Math.max(s.rawBox,1))}}
+const price=(id,d)=>id in OP?OP[id]:typeof DP[id]=='function'?DP[id](d):DP[id];
+function quote(s,m){const d=derive(s,m),L={},sec={};let tot=0;
+ for(const r of I){const id=r[1],q=id in OQ&&m===1?OQ[id]:(id in OQ?OQ[id]:r[6](d)),p=price(id,d),t=q*p;L[id]={q,p,t};if(!r[7]){tot+=t;sec[r[0]]=(sec[r[0]]||0)+t}}
+ return{d,L,sec,tot}}
+function calc(s,m=1){
+ const Q=quote(s,m),d=Q.d,bx=s.boxPct/100;
+ const cap=s.workDays*s.workHrs,trips=(m>1?Math.ceil(s.tripsDay*m):s.tripsDay)*s.workDays,tripH=trips*(s.tripMin+s.queueMin)/60,H=(s.inHrs*m+s.otherHrs*m)*s.workDays+d.o*s.minPkg/60+tripH;
+ const over=Math.max(H-s.staff*cap,0),extra=Math.ceil(Math.max(over-cap,0)/cap),staff=s.staff+extra,bossH=Math.min(Math.max(H-staff*cap,0),cap);
+ const self={rent:s.ping*s.site,staff:staff*s.wage*(1+s.wagePlus/100),boss:bossH*s.owner/cap,pack:d.pk*(bx*s.cBox+(1-bx)*s.cBag+s.cAux)+d.rb*s.cBox,equip:s.equip,other:s.other,trans:trips*(s.tripKm*s.costKm+s.parking),penalty:s.penalty*m,peak:s.peakCost*m,err:s.errCost*m};
+ const out={quote:Q.tot,staff:s.keepStaff*s.wage*(1+s.wagePlus/100),boss:s.keepHrs*s.owner/cap};
+ const sT=Object.values(self).reduce((a,b)=>a+b,0),oT=Object.values(out).reduce((a,b)=>a+b,0);
+ return{Q,d,staff,extra,H,cap,bossH,trips,tripH,self,out,sT,oT,save:sT-oT}}
+
+$('form').innerHTML=F.map(g=>`<div class="grp"><h3>${g.g}</h3><p class="h">${g.h}</p>${g.x.map(r=>`<div class="f"><label for="${r[0]}">${r[1]}${r[2]?'（'+r[2]+'）':''}${r[5]?`<small>${r[5]}</small>`:''}</label>${r[6]?`<select id="${r[0]}">${r[6].map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('')}</select>`:`<input id="${r[0]}" type="number" inputmode="decimal" step="${r[4]}" min="0">`}</div>`).join('')}${g.g.startsWith('報價')?'<p class="note" id="mixSum"></p>':''}${g.g.startsWith('交寄')?'<div class="tj" id="tj"></div>':''}</div>`).join('');
+$('presets').innerHTML=P.map((p,i)=>`<button data-p="${i}">${p[0]}</button>`).join('')+'<button data-p="r">全部還原預設</button>';
+$('qt').innerHTML=SECS.map(sc=>`<tr><td class="sec" colspan="5">${sc}</td></tr>`+I.filter(r=>r[0]===sc).map(r=>`<tr id="row_${r[1]}"><td>${r[2]}${r[5]?`<small>${r[5]}</small>`:''}</td><td>${r[3]}</td><td><input id="p_${r[1]}" type="number" inputmode="decimal" step="0.5" min="0" aria-label="${r[2]} 單價"></td><td><input id="q_${r[1]}" type="number" inputmode="decimal" step="1" min="0" aria-label="${r[2]} 月數量"></td><td id="t_${r[1]}"></td></tr>`).join('')).join('');
+
+function setV(el,v,man){if(!el)return;if(document.activeElement!==el)el.value=Math.round(v*100)/100;el.classList.toggle('man',!!man)}
+const cell=(v,o,pcs)=>`<td>$${fm(v)}<small class="note" style="display:block">$${fm(v/o,1)}／單・$${fm(v/pcs,1)}／件</small></td>`;
+const QK=[['skuS','SKU 數','個'],['palN','存貨區棧板','板'],['orders','月單量','單'],['ppo','每單件數','件'],['rawPct','無包裝比例','%']];
+$('qin').innerHTML=QK.map(q=>`<div><label for="k_${q[0]}">${q[1]}（${q[2]}）</label><input id="k_${q[0]}" type="number" inputmode="decimal" min="0" step="${q[0]==='ppo'?0.1:1}"></div>`).join('');
+$('qin').addEventListener('input',e=>{const k=e.target.id.slice(2);if(k in D){S[k]=parseFloat(e.target.value)||0;draw()}});
+function quick(r){
+ for(const q of QK){const e=$('k_'+q[0]);if(document.activeElement!==e)e.value=S[q[0]]}
+ const o=S.orders,pk=o*(1-S.rawPct/100),raw=o-pk,ppo=S.ppo,palP=r.Q.L.pal.p,bx=r.Q.L;
+ const packAvg=pk?(['bagS','bagL','boxA','boxB','box0','box5','boxSm'].reduce((a,k)=>a+bx[k].t,0))/pk:0;
+ const a=S.skuS*2*30,b=S.palN*palP*30,perPk=18+2*Math.max(ppo-1,0)+packAvg+5,c=pk*perPk,boxes=Math.ceil(raw/Math.max(S.rawBox,1)),dd=raw*ppo*5+boxes*27,tot=a+b+c+dd,pcs=o*ppo||1;
+ $('qf').innerHTML=[
+  ['揀貨區最低租金',a,`${fm(S.skuS)} 個 SKU × $2 × 30 天`],
+  ['存貨區棧板',b,`${fm(S.palN)} 板 × $${fm(palP)} × 30 天（月單量 ≥500 單 $25、長約 $20）`],
+  ['有包裝出貨',c,`${fm(pk)} 單 × $${fm(perPk,1)}＝$18（含首件）＋ 第 2 件起 $2 × 平均 ${fm(Math.max(ppo-1,0),1)} 件（每單 ${fm(ppo,1)} 件扣掉首件）＋ 包材均 $${fm(packAvg,1)} ＋ 上收 $5`],
+  ['無包裝出貨',dd,`${fm(raw*ppo)} 件 × $5 ＋ 集貨箱 ${fm(boxes)} 箱 × $27（A 號箱 $13＋貼標 $3＋交寄 $11）≈ 每件 $${fm(raw?dd/(raw*ppo):0,1)}`]
+ ].map(x=>`<div><span>${x[0]}</span><b>$${fm(x[1])}</b><small>${x[2]}</small></div>`).join('')
+ +`<div class="qt2"><span><b style="font-size:16px;color:var(--ink)">每月概算</b></span><b>$${fm(tot)}</b><small>每單 $${fm(tot/(o||1),1)}・每件 $${fm(tot/pcs,1)}</small></div>`;
+}
+function tj(r){
+ const hr=S.wage*(1+S.wagePlus/100)/r.cap,lab=r.tripH*hr,tot=lab+r.self.trans,pk=r.d.o||1;
+ $('tj').innerHTML=`每月 ${fm(r.trips)} 趟、${fm(r.tripH,1)} 小時（時薪約 $${fm(hr)}，人工 $${fm(lab)}）＋ 車輛與停車 $${fm(r.self.trans)}<br>交寄總成本 <b>$${fm(tot)}</b>／月，每個包裹 <b>$${fm(tot/pk,1)}</b>（交給豐鳥上收 $5）`;
+}
+function draw(){
+ for(const k in D){const e=$(k);if(e&&document.activeElement!==e)e.value=S[k]}
+ const mix=S.mBagS+S.mBagL+S.mBoxSm+S.mBox5+S.mBoxB+S.mBox0+S.mBoxA;
+ $('mixSum').innerHTML=mix===100?'包材分布合計 100%':`<span class="warn">包材分布合計 ${fm(mix)}%，應為 100%</span>`;
+ const r=calc(S),o=r.d.o||1,pcs=o*S.ppo;
+ for(const it of I){const id=it[1],x=r.Q.L[id];setV($('p_'+id),x.p,id in OP);setV($('q_'+id),x.q,id in OQ);$('t_'+id).textContent=`$${fm(x.t)}`;$('row_'+id).classList.toggle('zero',!x.q)}
+ const pct=r.sT?r.save/r.sT:0,col=r.save>0?'var(--good)':'var(--bad)';
+ $('kpis').innerHTML=[['自己出貨每單成本',`$${fm(r.sT/o,1)}`,`每件 $${fm(r.sT/pcs,1)}・每月 $${fm(r.sT)}`],['交給豐鳥每單成本',`$${fm(r.oT/o,1)}`,`每件 $${fm(r.oT/pcs,1)}・每月 $${fm(r.oT)}`],['每月省下',`$${fm(r.save)}`,`省 ${fm(pct*100,1)}%・一年 $${fm(r.save*12)}`],['老闆每月多出',`${fm(Math.max(r.bossH-S.keepHrs,0))} 小時`,`每月出貨總工時 ${fm(r.H)} 小時`]].map(k=>`<div class="kpi"><span>${k[0]}</span><strong>${k[1]}</strong><small>${k[2]}</small></div>`).join('');
+ $('kpis').children[2].querySelector('strong').style.color=col;
+ const v=$('verdict');v.style.borderLeftColor=col;
+ v.innerHTML=r.save>0?`<b>交給豐鳥，每單省 $${fm(r.save/o,1)}。</b>每月從 $${fm(r.sT)} 降到 $${fm(r.oT)}，一年省 $${fm(r.save*12)}；倉庫人員可轉去做客服、行銷或開發新品。`
+ :`<b>以目前數字，自己出貨比較便宜，每單差 $${fm(-r.save/o,1)}。</b>可以再檢查是否漏算老闆時間、旺季加班、錯發損失；交給豐鳥的效益也包括旺季彈性與老闆時間。`;
+ const rows=[['倉庫租金',r.self.rent,0],['倉庫人員',r.self.staff,r.out.staff],['老闆時間',r.self.boss,r.out.boss],['包材與集貨箱',r.self.pack,0],['設備攤提',r.self.equip,0],['水電、系統、耗材',r.self.other,0],['交寄車輛與停車（工時已計入人力）',r.self.trans,0],['延遲出貨罰款',r.self.penalty,0],['旺季加班與臨時工',r.self.peak,0],['錯發、漏發、破損',r.self.err,0],['豐鳥服務費（報價明細）',0,r.Q.tot]];
+ $('cmp').tBodies[0].innerHTML=rows.map(x=>`<tr><td>${x[0]}</td><td>$${fm(x[1])}</td><td>$${fm(x[2])}</td><td>${x[1]-x[2]>=0?'':'−'}$${fm(Math.abs(x[1]-x[2]))}</td></tr>`).join('')
+ +`<tr class="tot"><td>每月合計</td>${cell(r.sT,o,pcs)}${cell(r.oT,o,pcs)}<td></td></tr><tr class="sv"><td>每月省下</td><td colspan="3">$${fm(r.save)}（每單 $${fm(r.save/o,1)}・每件 $${fm(r.save/pcs,1)}）</td></tr>`;
+ const freed=S.ping;
+ const pkH=r.d.o*S.minPkg/60,inH=(S.inHrs+S.otherHrs)*S.workDays+r.tripH,peakNeed=Math.max(Math.ceil(r.H*S.peak/r.cap)-S.staff-1,0);
+ $('ops').innerHTML=[['每月出貨總工時',`${fm(r.H)} 小時`,`包裹 ${fm(pkH)} 小時＋進貨理貨、交寄與雜務 ${fm(inH)} 小時，約 ${fm(r.H/r.cap,2)} 人力`],['老闆親自出貨',`${fm(r.bossH)} 小時`,r.extra?`老闆做不完，需加請 ${r.extra} 位員工；員工先做滿，不足由老闆補`:`員工 ${fm(S.staff)} 人先做滿，不足由老闆補`],['每張包裹的人力成本',`$${fm((r.self.staff+r.self.boss)/(r.d.o||1),1)}`,`每件 $${fm((r.self.staff+r.self.boss)/((r.d.o||1)*S.ppo),1)}`],['空出空間',`${fm(freed)} 坪`,`原本每月租金 $${fm(r.self.rent)}`],['旺季要加的人',`${fm(peakNeed)} 人`,`旺季 ${fm(S.peak)} 倍單量、老闆全職投入下；交給豐鳥按單計費`],['固定成本變變動成本',`${fm(r.sT?(r.self.rent+r.self.staff+r.self.boss+r.self.other+r.self.equip)/r.sT*100:0)}%`,'自己出貨成本中，單量掉了也省不了的比例']].map(k=>`<div><span>${k[0]}</span><strong>${k[1]}</strong><small>${k[2]}</small></div>`).join('');
+ const ms=[0.25,0.5,1,1.5,2,3].map(m=>[m,calc(S,m)]),mx=Math.max(...ms.flatMap(([m,c])=>[c.sT/c.d.o,c.oT/c.d.o]),1);
+ $('vol').innerHTML=ms.map(([m,c])=>{const a=c.sT/c.d.o,b=c.oT/c.d.o;return`<div class="vb${m===1?' cur':''}"><span style="grid-row:span 2">${fm(c.d.o)} 單</span><div class="t"><i style="width:${a/mx*100}%;background:var(--self)"></i></div><span>$${fm(a,1)}／單</span><div class="t"><i style="width:${b/mx*100}%;background:var(--sky)"></i></div><span style="color:${b<a?'var(--good)':'var(--bad)'}">$${fm(b,1)}／單</span></div>`}).join('');
+ const fixedPct=r.sT?(r.self.rent+r.self.staff+r.self.boss+r.self.other+r.self.equip)/r.sT*100:0;
+ $('down').innerHTML=[
+  ['固定成本變成變動成本',`自己出貨有 ${fm(fixedPct)}% 是房租、薪水、老闆時間這類固定成本，單量掉了也得照付。交給豐鳥按單、按件計費，淡季少出就少付。`],
+  ['倉租換成按板計價',`${fm(S.ping)} 坪倉庫每月 $${fm(r.self.rent)}；豐鳥按最小單位計：揀貨區 ${fm(S.skuS+S.skuM+S.skuL)} 個 SKU 各 1 格、存貨區 ${fm(r.d.pallets)} 板，共 $${fm(r.Q.sec[PS]||0)}，庫存越精簡越省。`],
+  ['人力不用養滿',`自己出貨要養 ${fm(S.staff)} 位倉庫人員，每月 $${fm(r.self.staff)}，不管單多單少；交給豐鳥，出貨與進貨作業費合計 $${fm((r.Q.sec[OUT]||0)+(r.Q.sec[RW]||0)+(r.Q.sec[IN]||0))}。`],
+  ['包材以量制價','豐鳥統一採購標準規格紙箱與破壞袋，不用囤包材、不用找供應商，也不用自己吸收漲價。'],
+  ['錯發與破損損失降低',`自估每月錯發、破損損失 $${fm(S.errCost)}；專業倉以條碼揀貨與標準作業降低錯誤。`]].map(x=>`<li><b>${x[0]}</b><span>${x[1]}</span></li>`).join('');
+ $('up').innerHTML=[
+  ['老闆從撞鐘回到經營',`每月多出約 ${fm(Math.max(r.bossH-S.keepHrs,0))} 小時，可以用來談通路、開發商品、做行銷，這是最大的效益。`],
+  ['旺季不用臨時找人',`旺季單量 ${fm(S.peak)} 倍時，自己出貨要再找 ${fm(Math.max(Math.ceil(r.H*S.peak/r.cap)-S.staff-1,0))} 人或加班；豐鳥有既有人力調度，您只按單付費。`],
+  ['空間釋放',`${fm(S.ping)} 坪倉庫可退租或改成辦公、攝影、門市空間。`],
+  ['出貨時效穩定','截單、交寄由專人負責，蝦皮出貨時效與評分更穩定，避免延遲出貨被扣分。'],
+  ['擴大規模不用先投資','單量成長時，不用先租更大的倉、買貨架、招人，可以直接放量。']].map(x=>`<li><b>${x[0]}</b><span>${x[1]}</span></li>`).join('');
+ plan(r);quick(r);tj(r);
+ save();
+}
+let PLAN='';
+function plan(r){
+ const o=r.d.o||1,base=r.Q.tot,items=[],qt=x=>quote({...S,...x},1).tot;
+ let name;
+ if(S.rawPct>=60)name='蝦皮無包裝主力方案';else if(S.orders>=3000)name='大量出貨長約方案';else if(S.orders<500)name='輕量起步方案';else name='標準電商代發方案';
+ // 合約
+ if(!S.contract){const d=base-qt({contract:1});if(S.orders>=1000&&d>0)items.push(['建議簽長約',`棧板降到每天 $20、訂單處理費降到 $15，每月約省 <em>$${fm(d)}</em>（每單 $${fm(d/o,1)}）。`]);
+  else if(S.orders<500)items.push(['先衝 500 單門檻',`月單量 ${fm(S.orders)} 單，棧板倉租以每天 $30 計；滿 500 單降為 $25。可約定 3 個月後依實際單量調整。`]);}
+ // 無包裝
+ if(S.rawPct<80){const t=Math.min(S.rawPct+20,100),d=base-qt({rawPct:t});if(d>0)items.push(['提高蝦皮環保無包裝比例',`從 ${fm(S.rawPct)}% 提高到 ${fm(t)}%，每月約省 <em>$${fm(d)}</em>，出貨也更快。`]);}
+ // 存貨區周轉
+ const pal=r.d.pallets,per=pal?o/pal:Infinity,pp=r.Q.L.pal.p*30;
+ if(pal&&per<250){const cut=Math.max(Math.min(pal-Math.ceil(o/250),pal-1),1);items.push(['存貨區瘦身：少量多次補貨',`目前每板每月只出 ${fm(per)} 單，低於建議的 250 單。減少 ${fm(cut)} 板，每月約省 <em>$${fm(cut*pp)}</em>。`]);}
+ else if(pal)items.push(['存貨區配置合理',`每板每月出 ${fm(per)} 單，周轉良好，維持 ${fm(pal)} 板。`]);
+ // 長尾 SKU
+ const sku=S.skuS+S.skuM+S.skuL,ps=sku?o*S.ppo/sku:0;
+ if(sku&&ps<20){const tail=Math.max(sku-Math.floor(o*S.ppo/20),0);items.push(['長尾 SKU 不進倉',`平均每個 SKU 每月只賣 ${fm(ps,1)} 件（建議 ≥20 件）。約 ${fm(tail)} 個慢動銷 SKU 可留在原處或合併出清，每月約省 <em>$${fm(tail*60)}</em>。`]);}
+ // 進貨
+ if(S.inPcsN>0)items.push(['請供應商整箱同品項出貨',`散件入庫每件 $1；若改成同品項、同效期整箱進貨，每箱只收 $10。每箱 10 件以上就更划算。`]);
+ // 包材
+ const boxShare=S.mBoxSm+S.mBox5+S.mBoxB+S.mBox0+S.mBoxA;
+ if(S.rawPct<100&&boxShare>50){const d=base-qt({mBagS:S.mBagS+10,mBox5:Math.max(S.mBox5-10,0)});if(d>0)items.push(['不怕壓的商品改用破壞袋',`紙箱占有包裝訂單 ${fm(boxShare)}%。每 10% 改用小破壞袋，每月約省 <em>$${fm(d)}</em>。`]);}
+ // 旺季
+ if(S.peak>=1.5)items.push(['旺季彈性',`旺季 ${fm(S.peak)} 倍單量不用加人，按單計費；建議提前 2 週提供檔期預估，必要時約定急件與加班方式。`]);
+ // 老闆時間
+ if(r.bossH>S.keepHrs)items.push(['老闆釋放時間',`每月約多出 ${fm(r.bossH-S.keepHrs)} 小時，回到開發商品與經營通路。`]);
+ if(!items.length)items.push(['依現況直接導入','目前配置已經合理，直接依報價明細導入即可。']);
+ $('pName').textContent=name;
+ $('pList').innerHTML=items.map(x=>`<li><b>${x[0]}</b><span>${x[1]}</span></li>`).join('');
+ const opt=items.reduce((a,x)=>{const m=x[1].match(/<em>\$([\d,]+)<\/em>/);return a+(m?+m[1].replace(/,/g,''):0)},0);
+ $('pSum').innerHTML=`<div><span>方案月費（依報價單）</span><b>$${fm(base)}</b></div><div><span>每單／每件</span><b>$${fm(base/o,1)}／$${fm(base/(o*S.ppo),1)}</b></div><div><span>比自己出貨每月省</span><b style="color:var(--good)">$${fm(r.save)}</b></div><div><span>照建議優化後，再省約</span><b style="color:var(--acc)">$${fm(opt)}</b></div><button class="btn" id="pCopy">複製方案摘要</button><span class="note" id="pCopied"></span>`;
+ PLAN=`【${name}】\n月單量 ${fm(S.orders)} 單，每單 ${fm(S.ppo,1)} 件，蝦皮無包裝 ${fm(S.rawPct)}%\n方案月費 $${fm(base)}（每單 $${fm(base/o,1)}、每件 $${fm(base/(o*S.ppo),1)}）\n比自己出貨每月省 $${fm(r.save)}，一年省 $${fm(r.save*12)}\n\n建議：\n`+items.map((x,i)=>`${i+1}. ${x[0]}：${x[1].replace(/<[^>]+>/g,'')}`).join('\n');
+}
+document.addEventListener('click',async e=>{if(e.target.id!=='pCopy')return;try{await navigator.clipboard.writeText(PLAN);$('pCopied').textContent=' 已複製'}catch(err){$('pCopied').textContent=' 瀏覽器不允許複製'}});
+$('form').addEventListener('input',e=>{const k=e.target.id;if(k in D){S[k]=parseFloat(e.target.value)||0;draw()}});
+$('qt').addEventListener('input',e=>{const [k,id]=e.target.id.split('_');const O={p:OP,q:OQ}[k];if(!O)return;if(e.target.value==='')delete O[id];else O[id]=parseFloat(e.target.value)||0;draw()});
+$('presets').addEventListener('click',e=>{const p=e.target.dataset.p;if(p==null)return;if(p==='r'){S={...D};OP={};OQ={}}else S={...S,...P[p][1]};draw()});
+$('clrQ').addEventListener('click',()=>{OQ={};draw()});
+$('clrP').addEventListener('click',()=>{OP={};draw()});
+$('copy').addEventListener('click',async()=>{const r=calc(S);let txt='';for(const sc of SECS){const it=I.filter(x=>x[0]===sc&&!x[7]&&r.Q.L[x[1]].q);if(!it.length)continue;txt+=sc+'\n'+it.map(x=>{const l=r.Q.L[x[1]];return`${x[2]}\t$${fm(l.p,1)}／${x[3]}\t× ${fm(l.q,1)}\t= $${fm(l.t)}`}).join('\n')+'\n\n'}txt+=`服務費合計\t$${fm(r.Q.tot)}／月（不含運費代墊）`;try{await navigator.clipboard.writeText(txt);$('copied').textContent='已複製'}catch(err){$('copied').textContent='瀏覽器不允許複製'}});
+draw();
+}
+</script>
+<footer style="background:var(--ink);color:var(--bg);padding:24px 0;font-size:14px"><div class="w">豐鳥倉儲・試算結果僅供參考，實際費用以正式報價單與合約為準。<a href="https://fongbird.ordosys.app" style="color:var(--acc)">fongbird.ordosys.app</a></div></footer>
+</body>
+</html>
