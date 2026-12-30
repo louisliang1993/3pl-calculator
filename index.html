@@ -133,12 +133,19 @@ tr.sv td{font-weight:700;color:var(--good)}
 .plan .sum{background:var(--bg);color:var(--ink);border-radius:10px;padding:16px 18px}
 .plan .sum div{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
 .plan .sum b{font:700 20px Outfit,sans-serif}
+.plan .ptag{font:700 clamp(20px,2.6vw,26px)/1.3 Outfit,"Noto Sans TC",sans-serif;margin:10px 0 12px}
+.plan .ss{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:12px}
+.plan .ss div{border:1px solid rgba(255,255,255,.25);border-radius:10px;padding:12px 14px}
+.plan .ss b{color:var(--acc)}
+.plan .ss span{display:block;font-size:14px;opacity:.8;margin-top:4px}
 .plan .btn{margin-top:12px;background:var(--acc);color:#fff;border:0}
 </style>
 <section class="plan"><div class="w">
 <h2>量身訂做：您的建議方案</h2>
 <p style="margin:6px 0 0;opacity:.85">依您輸入的出貨狀況自動產生，數字會跟著更新。</p>
 <div class="pn" id="pName"></div>
+<p class="ptag">依公司成本結構量身訂做：旺季繁忙不用多請人，淡季不用扛固定成本。</p>
+<div class="ss" id="pSeason"></div>
 <div class="pg">
 <div><ol id="pList"></ol></div>
 <div class="sum" id="pSum"></div>
@@ -442,10 +449,12 @@ function plan(r){
  if(r.bossH>S.keepHrs)items.push(['老闆釋放時間',`每月約多出 ${fm(r.bossH-S.keepHrs)} 小時，回到開發商品與經營通路。`]);
  if(!items.length)items.push(['依現況直接導入','目前配置已經合理，直接依報價明細導入即可。']);
  $('pName').textContent=name;
+ const lo=calc(S,0.5),hi=calc(S,Math.max(S.peak,1)),hiNeed=Math.max(Math.ceil((hi.H-Math.min(S.ownMax,hi.cap))/hi.cap)-S.staff,0);
+ $('pSeason').innerHTML=`<div><b>旺季（單量 ${fm(S.peak)} 倍、${fm(hi.d.o)} 單）</b><span>自己出貨：需多請 ${fm(hiNeed)} 人或加班，每月成本 $${fm(hi.sT)}<br>交給豐鳥：不用多請人，按單計費 $${fm(hi.oT)}</span></div><div><b>淡季（單量減半、${fm(lo.d.o)} 單）</b><span>自己出貨：房租、薪水照付，每單成本升到 $${fm(lo.sT/(lo.d.o||1),1)}<br>交給豐鳥：出得少付得少，每單 $${fm(lo.oT/(lo.d.o||1),1)}</span></div>`;
  $('pList').innerHTML=items.map(x=>`<li><b>${x[0]}</b><span>${x[1]}</span></li>`).join('');
  const opt=items.reduce((a,x)=>{const m=x[1].match(/<em>\$([\d,]+)<\/em>/);return a+(m?+m[1].replace(/,/g,''):0)},0);
  $('pSum').innerHTML=`<div><span>方案月費（依報價單）</span><b>$${fm(base)}</b></div><div><span>每單／每件</span><b>$${fm(base/o,1)}／$${fm(base/(o*S.ppo),1)}</b></div><div><span>比自己出貨每月省</span><b style="color:var(--good)">$${fm(r.save)}</b></div><div><span>照建議優化後，再省約</span><b style="color:var(--acc)">$${fm(opt)}</b></div><button class="btn" id="pCopy">複製方案摘要</button><span class="note" id="pCopied"></span>`;
- PLAN=`【${name}】\n月單量 ${fm(S.orders)} 單，每單 ${fm(S.ppo,1)} 件，蝦皮無包裝 ${fm(S.rawPct)}%\n方案月費 $${fm(base)}（每單 $${fm(base/o,1)}、每件 $${fm(base/(o*S.ppo),1)}）\n比自己出貨每月省 $${fm(r.save)}，一年省 $${fm(r.save*12)}\n\n建議：\n`+items.map((x,i)=>`${i+1}. ${x[0]}：${x[1].replace(/<[^>]+>/g,'')}`).join('\n');
+ PLAN=`【${name}】\n依公司成本結構量身訂做：旺季繁忙不用多請人，淡季不用扛固定成本。\n月單量 ${fm(S.orders)} 單，每單 ${fm(S.ppo,1)} 件，蝦皮無包裝 ${fm(S.rawPct)}%\n方案月費 $${fm(base)}（每單 $${fm(base/o,1)}、每件 $${fm(base/(o*S.ppo),1)}）\n比自己出貨每月省 $${fm(r.save)}，一年省 $${fm(r.save*12)}\n\n建議：\n`+items.map((x,i)=>`${i+1}. ${x[0]}：${x[1].replace(/<[^>]+>/g,'')}`).join('\n');
 }
 document.addEventListener('click',async e=>{if(e.target.id!=='pCopy')return;try{await navigator.clipboard.writeText(PLAN);$('pCopied').textContent=' 已複製'}catch(err){$('pCopied').textContent=' 瀏覽器不允許複製'}});
 $('form').addEventListener('input',e=>{const k=e.target.id;if(k in D){S[k]=parseFloat(e.target.value)||0;draw()}});
